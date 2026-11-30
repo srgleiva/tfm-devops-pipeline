@@ -1,0 +1,7 @@
+# Copia este archivo como terraform.tfvars y rellénalo. terraform.tfvars NO se sube a GitHub.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "westeurope"
+
+# Cadenas de conexión de Neon en formato Npgsql (botón "Connect" de Neon).
+db_connection_staging    = "Host=ep-xxxx.eu-central-1.aws.neon.tech;Database=app_staging;Username=neondb_owner;Password=CAMBIAR;SSL Mode=Require;Gss Encryption Mode=Disable"
+db_connection_production = "Host=ep-xxxx.eu-central-1.aws.neon.tech;Database=app_production;Username=neondb_owner;Password=CAMBIAR;SSL Mode=Require;Gss Encryption Mode=Disable"
