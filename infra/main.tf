@@ -109,21 +109,19 @@ resource "azurerm_user_assigned_identity" "github" {
 # Azure no admite crear a la vez dos credenciales federadas de la misma identidad,
 # así que la de producción espera a la de preproducción.
 resource "azurerm_federated_identity_credential" "staging" {
-  name                = "github-staging"
-  resource_group_name = azurerm_resource_group.main.name
-  parent_id           = azurerm_user_assigned_identity.github.id
-  audience            = ["api://AzureADTokenExchange"]
-  issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:staging"
+  name      = "github-staging"
+  parent_id = azurerm_user_assigned_identity.github.id
+  audience  = ["api://AzureADTokenExchange"]
+  issuer    = "https://token.actions.githubusercontent.com"
+  subject   = "repo:${var.github_repository}:environment:staging"
 }
 
 resource "azurerm_federated_identity_credential" "production" {
-  name                = "github-production"
-  resource_group_name = azurerm_resource_group.main.name
-  parent_id           = azurerm_user_assigned_identity.github.id
-  audience            = ["api://AzureADTokenExchange"]
-  issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:production"
+  name      = "github-production"
+  parent_id = azurerm_user_assigned_identity.github.id
+  audience  = ["api://AzureADTokenExchange"]
+  issuer    = "https://token.actions.githubusercontent.com"
+  subject   = "repo:${var.github_repository}:environment:production"
 
   depends_on = [azurerm_federated_identity_credential.staging]
 }

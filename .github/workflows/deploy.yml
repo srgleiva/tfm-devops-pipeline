@@ -1,0 +1,181 @@
+# Entrega continua: cuando el workflow de CI termina bien en main,
+#   1) se construye la imagen de Docker y se publica en GitHub Container Registry (GHCR),
+#   2) se despliega automáticamente en preproducción (staging) y se pasan las pruebas E2E contra ella,
+#   3) se despliega en producción tras la aprobación manual del entorno "production".
+# Cada job con "environment:" queda registrado como un despliegue de GitHub (Deployments API),
+# que es la fuente de datos de las métricas DORA.
+name: Despliegue
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  deployments: write
+
+# Nunca dos despliegues a la vez; el segundo espera a que termine el primero.
+concurrency:
+  group: despliegue
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  build:
+    name: Construir y publicar imagen
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir y publicar
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.SHA }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - id: image
+        run: echo "image=${IMAGE}:${SHA}" >> "$GITHUB_OUTPUT"
+
+  staging:
+    name: Desplegar en preproducción
+    needs: build
+    # Hasta que no exista la infraestructura (variables de Azure configuradas) solo se publica la imagen.
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Actualizar la imagen de la aplicación
+        id: deploy
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors
+          az containerapp update \
+            --name "${{ vars.CONTAINER_APP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ needs.build.outputs.image }}" \
+            --only-show-errors -o none
+          fqdn=$(az containerapp show --name "${{ vars.CONTAINER_APP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          echo "url=https://${fqdn}" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar que la aplicación responde
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 10 "${{ steps.deploy.outputs.url }}/health/ready"; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "La aplicación no responde en /health/ready" >&2
+          exit 1
+
+  e2e-staging:
+    name: Pruebas E2E en preproducción
+    needs: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias y navegador
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Ejecutar pruebas E2E contra preproducción
+        working-directory: frontend
+        env:
+          BASE_URL: ${{ needs.staging.outputs.url }}
+        run: npm run test:e2e
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-staging-results
+          path: frontend/reports/
+
+  production:
+    name: Desplegar en producción
+    needs: [build, e2e-staging]
+    runs-on: ubuntu-latest
+    # El entorno "production" exige aprobación manual (Settings → Environments).
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Actualizar la imagen de la aplicación
+        id: deploy
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors
+          az containerapp update \
+            --name "${{ vars.CONTAINER_APP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ needs.build.outputs.image }}" \
+            --only-show-errors -o none
+          fqdn=$(az containerapp show --name "${{ vars.CONTAINER_APP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          echo "url=https://${fqdn}" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar que la aplicación responde
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 10 "${{ steps.deploy.outputs.url }}/health/ready"; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "La aplicación no responde en /health/ready" >&2
+          exit 1
