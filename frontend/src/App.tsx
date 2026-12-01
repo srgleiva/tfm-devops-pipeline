@@ -260,7 +260,7 @@ function App() {
       </section>
 
       <p className="mt-6 text-center text-xs text-muted-foreground">
-        Built with Aspire · ASP.NET Core Minimal API + PostgreSQL
+        DevOps · UNIR · Sergio García Leiva
       </p>
     </main>
   );
