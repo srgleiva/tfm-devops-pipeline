@@ -113,7 +113,7 @@ resource "azurerm_federated_identity_credential" "staging" {
   parent_id = azurerm_user_assigned_identity.github.id
   audience  = ["api://AzureADTokenExchange"]
   issuer    = "https://token.actions.githubusercontent.com"
-  subject   = "repo:${var.github_repository}:environment:staging"
+  subject   = "${var.github_oidc_subject_prefix}:environment:staging"
 }
 
 resource "azurerm_federated_identity_credential" "production" {
@@ -121,7 +121,7 @@ resource "azurerm_federated_identity_credential" "production" {
   parent_id = azurerm_user_assigned_identity.github.id
   audience  = ["api://AzureADTokenExchange"]
   issuer    = "https://token.actions.githubusercontent.com"
-  subject   = "repo:${var.github_repository}:environment:production"
+  subject   = "${var.github_oidc_subject_prefix}:environment:production"
 
   depends_on = [azurerm_federated_identity_credential.staging]
 }
