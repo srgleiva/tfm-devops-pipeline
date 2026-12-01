@@ -6,7 +6,7 @@ variable "subscription_id" {
 variable "location" {
   description = "Región de Azure. Debe estar entre las permitidas por la directiva de la suscripción."
   type        = string
-  default     = "westeurope"
+  default     = "francecentral"
 }
 
 variable "prefix" {
@@ -15,10 +15,15 @@ variable "prefix" {
   default     = "tfm"
 }
 
-variable "github_repository" {
-  description = "Repositorio de GitHub (propietario/nombre) autorizado a desplegar mediante OIDC."
+variable "github_oidc_subject_prefix" {
+  description = <<-EOT
+    Inicio del campo "subject" del token OIDC que emite GitHub para este repositorio.
+    GitHub incluye el identificador numérico del propietario y del repositorio
+    (propietario@id/repositorio@id), lo que evita que otro repositorio con el mismo nombre
+    pueda suplantarlo. Se ve en el registro del paso azure/login ("subject claim").
+  EOT
   type        = string
-  default     = "srgleiva/tfm-devops-pipeline"
+  default     = "repo:srgleiva@231062947/tfm-devops-pipeline@1470498297"
 }
 
 variable "image" {
