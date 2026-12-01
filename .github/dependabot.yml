@@ -27,6 +27,14 @@ updates:
       npm:
         patterns: ["*"]
 
+  - package-ecosystem: pip
+    directory: /metrics
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
