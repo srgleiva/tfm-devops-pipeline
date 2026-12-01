@@ -1,0 +1,46 @@
+# Recogida de datos para el dashboard: lee la API de GitHub y actualiza la base de datos
+# de métricas (PostgreSQL), que es la que consulta Grafana.
+# Se ejecuta cada hora, al terminar cada ejecución de CI o de despliegue, y a mano.
+name: Métricas
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_run:
+    workflows: [CI, Despliegue]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  deployments: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: metricas
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Recoger datos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: metrics/requirements.txt
+
+      - name: Instalar dependencias
+        run: pip install -r metrics/requirements.txt
+
+      - name: Recoger datos de GitHub y actualizar la base de datos
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DATABASE_URL: ${{ secrets.METRICS_DATABASE_URL }}
+        run: python metrics/collector.py
