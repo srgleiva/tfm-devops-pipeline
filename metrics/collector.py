@@ -45,6 +45,15 @@ class GitHub:
         response.raise_for_status()
         return response
 
+    def download(self, url: str) -> bytes:
+        """Descarga un artefacto. La API responde con una redirección a un almacenamiento
+        externo, que se sigue con una petición limpia (sin las cabeceras de la API)."""
+        response = self.session.get(url, allow_redirects=False, timeout=60)
+        if response.status_code in (301, 302, 303, 307, 308):
+            response = requests.get(response.headers["Location"], timeout=120)
+        response.raise_for_status()
+        return response.content
+
     def paginate(self, path: str, key: str | None = None, **params):
         """Recorre todas las páginas de un listado de la API."""
         params.setdefault("per_page", 100)
@@ -135,7 +144,12 @@ def collect_test_reports(gh: GitHub, db: psycopg.Connection) -> int:
         for artifact in artifacts:
             if artifact.get("expired"):
                 continue
-            archive = zipfile.ZipFile(io.BytesIO(gh.get(artifact["archive_download_url"]).content))
+            try:
+                archive = zipfile.ZipFile(io.BytesIO(gh.download(artifact["archive_download_url"])))
+            except (zipfile.BadZipFile, requests.RequestException) as error:
+                print(f"  No se ha podido descargar {artifact['name']} (ejecución {run_id}): {error}",
+                      file=sys.stderr)
+                continue
             for name in archive.namelist():
                 if not (name.endswith(".xml") and "junit" in name.lower()):
                     continue
