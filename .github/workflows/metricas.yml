@@ -1,6 +1,6 @@
 # Recogida de datos para el dashboard: lee la API de GitHub y actualiza la base de datos
 # de métricas (PostgreSQL), que es la que consulta Grafana.
-# Se ejecuta cada hora, al terminar cada ejecución de CI o de despliegue, y a mano.
+# Se ejecuta cada hora, al terminar cada ejecución de CI o de despliegue en main, y a mano.
 name: Métricas
 
 on:
@@ -9,6 +9,7 @@ on:
   workflow_run:
     workflows: [CI, Despliegue]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,9 @@ concurrency:
 jobs:
   collect:
     name: Recoger datos
+    # Solo con lo que ocurre en main (no con las pull requests de Dependabot, que además
+    # no tienen acceso a los secretos del repositorio).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
