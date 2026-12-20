@@ -104,7 +104,7 @@ function App() {
   };
 
   const clearCompleted = async () => {
-    const done = todos.filter((t) => t.completed);
+    const done = todos.filter((t) => !t.completed);
     if (done.length === 0) return;
     setLoading(true);
     try {
