@@ -133,4 +133,17 @@ describe('App', () => {
 
     expect(await screen.findByText('Nothing here yet. Add your first task above.')).toBeInTheDocument();
   });
+
+  it('limpia solo las tareas completadas', async () => {
+    mockApi([todo(1, 'Pendiente'), todo(2, 'Hecha', true)]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByText('Pendiente');
+    await user.click(screen.getByRole('button', { name: 'Clear completed' }));
+
+    expect(await screen.findByText('0 of 1 done')).toBeInTheDocument();
+    expect(screen.getByText('Pendiente')).toBeInTheDocument();
+    expect(screen.queryByText('Hecha')).not.toBeInTheDocument();
+  });
 });
